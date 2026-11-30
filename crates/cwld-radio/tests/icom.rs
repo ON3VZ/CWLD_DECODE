@@ -194,6 +194,89 @@ fn next_block_waits_while_the_radio_reports_tx() {
     assert_eq!(cw_blocks(&written_frames(&h)).len(), 1);
 }
 
+/// Feeds "transmitting" and advances in fast-poll steps of 100 ms until a CW block goes out.
+/// Returns the block and how long it took.
+fn next_block_while_transmitting(r: &mut IcomRig<MockTransport>, h: &MockHandle, clock: &ManualClock, max_ms: u64) -> Option<(String, u64)> {
+    let mut waited = 0;
+    while waited <= max_ms {
+        h.feed(&from_radio(&[0x1C, 0x00, 0x01]));
+        r.fast_poll();
+        let b = cw_blocks(&written_frames(h));
+        if let Some(b) = b.into_iter().next() {
+            h.feed(&from_radio(&[civ::OK]));
+            return Some((b, waited));
+        }
+        clock.advance(100);
+        waited += 100;
+    }
+    None
+}
+
+#[test]
+fn a_long_message_stays_on_transmit_between_blocks() {
+    // With semi break-in the radio still reports transmit just after a block: the next block
+    // must go out then, not after the radio went back to receive (a gap in the message).
+    let (mut r, h, clock) = rig(false);
+    let text = "CQ CQ CQ DE ON3VZ ON3VZ ON3VZ PSE K CQ CQ CQ DE ON3VZ ON3VZ ON3VZ PSE K";
+    r.execute(&RadioCommand::SendCw(text.into())).unwrap();
+    let mut sent = cw_blocks(&written_frames(&h));
+    h.feed(&from_radio(&[civ::OK]));
+    let est = cwld_radio::keyer::estimate_ms(&sent[0], 20, cwld_radio::keyer::ProsignStyle::Caret);
+    let (b, waited) = next_block_while_transmitting(&mut r, &h, &clock, 20_000).expect("the next block while still on transmit");
+    // Not before the first block is done, and within a tick of its estimated end.
+    assert!(waited >= est, "{waited} ms < {est} ms");
+    assert!(waited <= est + 400, "{waited} ms, estimate {est} ms");
+    sent.push(b);
+    while let Some((b, _)) = next_block_while_transmitting(&mut r, &h, &clock, 20_000) {
+        sent.push(b);
+    }
+    assert_eq!(sent.concat(), text);
+}
+
+#[test]
+fn text_typed_while_the_last_block_is_sent_follows_without_a_gap() {
+    let (mut r, h, clock) = rig(false);
+    r.execute(&RadioCommand::SendCw("DL1ABC DE ON3VZ".into())).unwrap();
+    written_frames(&h);
+    h.feed(&from_radio(&[civ::OK]));
+    clock.advance(300);
+    r.execute(&RadioCommand::SendCw("TNX FER CALL".into())).unwrap();
+    assert!(cw_blocks(&written_frames(&h)).is_empty(), "the first block is still being sent");
+    let (b, _) = next_block_while_transmitting(&mut r, &h, &clock, 10_000).expect("follows while on transmit");
+    assert_eq!(b, "TNX FER CALL");
+}
+
+#[test]
+fn a_radio_that_refuses_a_block_on_transmit_gets_the_next_ones_on_receive() {
+    let (mut r, h, clock) = rig(false);
+    r.execute(&RadioCommand::SendCw("CQ CQ CQ DE ON3VZ ON3VZ ON3VZ PSE K CQ CQ CQ DE ON3VZ".into())).unwrap();
+    written_frames(&h);
+    h.feed(&from_radio(&[civ::OK]));
+    let mut waited = 0;
+    loop {
+        h.feed(&from_radio(&[0x1C, 0x00, 0x01]));
+        r.fast_poll();
+        if !cw_blocks(&written_frames(&h)).is_empty() {
+            break;
+        }
+        clock.advance(100);
+        waited += 100;
+        assert!(waited < 20_000);
+    }
+    // The radio says no to a block sent while it was still transmitting.
+    h.feed(&from_radio(&[civ::NG]));
+    r.fast_poll();
+    for _ in 0..30 {
+        clock.advance(100);
+        h.feed(&from_radio(&[0x1C, 0x00, 0x01]));
+        r.fast_poll();
+        assert!(cw_blocks(&written_frames(&h)).is_empty(), "wait for receive now");
+    }
+    h.feed(&from_radio(&[0x1C, 0x00, 0x00]));
+    r.fast_poll();
+    assert_eq!(cw_blocks(&written_frames(&h)).len(), 1, "sent again on receive");
+}
+
 #[test]
 fn stop_sends_ff_and_empties_the_queue() {
     let (mut r, h, clock) = rig(false);
