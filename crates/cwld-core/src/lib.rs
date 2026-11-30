@@ -20,7 +20,7 @@ pub use audio::{mode_holds_decoder, AudioStatus, DecodeHold, DecodeSource};
 pub use cwld_audio::{HeardTone, InputDevice, ReplayResult, Source as AudioSource, TentativeOut};
 
 use cwld_radio::{
-    list_ports, GuardedRig, IcomRig, NullRig, PortInfo, QmxRig, Rig, RigError, SerialTransport, SimRig, SystemClock,
+    list_ports, Ft450dRig, GuardedRig, IcomRig, NullRig, PortInfo, QmxRig, Rig, RigError, SerialTransport, SimRig, SystemClock,
 };
 use cwld_types::{morse, PolicyHandle, RadioCommand, RadioKind, RadioSettings, RadioStatus, RigEvent, Settings, TxPolicy};
 use serde::Serialize;
@@ -272,6 +272,15 @@ impl AppCore {
                 } else {
                     Box::new(QmxRig::new(t, Box::new(SystemClock::new())))
                 }
+            }
+            // Yaesu FT-450D (experimental): its own branch, so the Icom and QMX branch above
+            // stays exactly as it was. A real RS-232 line with RTS held high.
+            RadioKind::Ft450d => {
+                if cfg.port.trim().is_empty() {
+                    return Err(RigError::InvalidArgument("port".into()).into());
+                }
+                let t = SerialTransport::open_with_rts(cfg.port.trim(), cfg.baud).map_err(|e| RigError::Io(e.to_string()))?;
+                Box::new(Ft450dRig::new(t, Box::new(SystemClock::new())))
             }
         };
         self.radio_loud_again();
@@ -947,6 +956,17 @@ mod radio_tests {
         let c = AppCore::new(None);
         let cfg = RadioSettings { kind: RadioKind::Qmx, port: "/dev/definitely-not-here".into(), ..RadioSettings::default() };
         assert_eq!(c.connect(&cfg).unwrap_err().code(), "io");
+    }
+
+    #[test]
+    fn the_ft450d_needs_a_port_and_a_missing_port_keeps_the_old_radio() {
+        let c = AppCore::new(None);
+        let cfg = RadioSettings { kind: RadioKind::Ft450d, baud: 4800, ..RadioSettings::default() };
+        assert_eq!(c.connect(&cfg).unwrap_err().code(), "port_missing");
+        assert!(c.snapshot().status.connected, "simulator must still be there");
+        let cfg = RadioSettings { kind: RadioKind::Ft450d, port: "/dev/definitely-not-here".into(), baud: 4800, ..RadioSettings::default() };
+        assert_eq!(c.connect(&cfg).unwrap_err().code(), "io");
+        assert!(c.snapshot().status.connected, "simulator must still be there");
     }
 
     #[test]

@@ -21,6 +21,22 @@ export function pickPort(ports: PortInfo[], kind: RadioKind): string {
   return '';
 }
 
+/** Factory CAT rate of the Yaesu FT-450D (menu CATRATE). */
+export const FT450D_BAUD = 4800;
+/** Default baud rate of the other radios (unchanged). */
+export const DEFAULT_BAUD = 115200;
+
+/**
+ * The baud rate after the radio kind changed. Choosing the FT-450D sets its factory rate;
+ * leaving the FT-450D puts the default back. Every other change keeps the baud rate as it is,
+ * so nothing changes for the IC-7300 MK II.
+ */
+export function baudForKindChange(prev: RadioKind, next: RadioKind, baud: number): number {
+  if (next === 'ft450d' && prev !== 'ft450d') return FT450D_BAUD;
+  if (prev === 'ft450d' && next !== 'ft450d') return DEFAULT_BAUD;
+  return baud;
+}
+
 /** The sound input to suggest: the one that looks like the radio, else keep what is chosen. */
 export function pickInput(inputs: InputDevice[], current: string): string {
   if (current && inputs.some((d) => d.name === current)) return current;

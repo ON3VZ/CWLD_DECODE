@@ -25,6 +25,15 @@ impl SerialTransport {
             .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
         Ok(SerialTransport { port })
     }
+
+    /// Opens a real RS-232 line and holds RTS high. The Yaesu FT-450D only answers while the
+    /// computer holds RTS high (menu `CAT RTS` = ENABLE, the factory setting) **[TEST]**.
+    /// [`SerialTransport::open`] is left as it is, so other radios are not affected.
+    pub fn open_with_rts(path: &str, baud: u32) -> io::Result<Self> {
+        let mut t = Self::open(path, baud)?;
+        t.port.write_request_to_send(true).map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+        Ok(t)
+    }
 }
 
 impl Transport for SerialTransport {

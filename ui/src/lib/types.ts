@@ -21,7 +21,7 @@ export interface Station {
   locator: string;
 }
 
-export type RadioKind = 'simulator' | 'icom' | 'qmx';
+export type RadioKind = 'simulator' | 'icom' | 'qmx' | 'ft450d';
 
 export interface RadioSettings {
   kind: RadioKind;

@@ -1098,5 +1098,20 @@
   "help.open": "Open the help page",
   "help.open.help": "Opens the help page of the CWLD website in your browser, in the language of the app. You need an internet connection.",
   "help.failed": "The help page could not be opened. Go to on3vz.github.io/CWLD_DECODE and choose Help.",
-  "help.privacy": "Only the address of the page is opened in your browser. CWLD sends nothing about you or your station."
+  "help.privacy": "Only the address of the page is opened in your browser. CWLD sends nothing about you or your station.",
+  "radio.kind.ft450d": "Yaesu FT-450D (experimental)",
+  "radio.ft450d.help": "The FT-450D has no USB. Connect the CAT jack on the back with a plain USB serial cable (not null modem) or a Yaesu SCU-17. The baud rate in CWLD must match the CATRATE menu of the radio, 4800 by default. To check it: hold F for 1 second and turn DSP/SEL to CATRATE. Leave CAT RTS on ENABLE and BCN TIM on OFF. Sending text from the keyboard is still off for this radio. The paddle works as usual.",
+  "warning.ft450d_rejected": "The FT-450D did not understand a command.",
+  "warning.not_a_ft450d": "This does not look like an FT-450D. Is the right port chosen?",
+  "warning.ft450d_beacon_on": "On the FT-450D the BCN TIM menu is not OFF, so the radio repeats a beacon text. Set it to OFF: hold F for 1 second, turn DSP/SEL to BCN TIM, press DSP/SEL briefly, turn to OFF and press DSP/SEL briefly again.",
+  "warning.ft450d_stop_after_block": "The queue is cleared. The block the FT-450D is already sending runs to its end.",
+  "warning.ft450d_block_timeout": "The FT-450D did not report the end of a block. The queue was stopped.",
+  "error.ft450d_text_off": "Sending text is still off for the FT-450D, until the emergency stop has been tested on a real radio. Use the paddle on the radio.",
+  "error.ft450d_beacon_on": "Sending refused: set the BCN TIM menu of the FT-450D to OFF.",
+  "wiz.s2.ft450d": "The FT-450D reports every change by itself once CWLD connects (Auto Information). Nothing to set for that. Do check that CATRATE on the radio matches the baud rate in CWLD, 4800 by default: hold F for 1 second and turn DSP/SEL to CATRATE.",
+  "wiz.s2.ft450d.tx": "The FT-450D is experimental in CWLD. Receiving, frequency, mode and speed work. Sending text from the keyboard is still off, because text the FT-450D is already sending cannot be stopped from the computer yet. Use the paddle on the radio.",
+  "wiz.s2.ft450d.notmoved": "If nothing changes after a few seconds, check the cable (a plain one, not null modem), the COM number, and that CATRATE on the radio matches the baud rate in CWLD.",
+  "wiz.s3.ft450d.title": "FT-450D: sound to the computer",
+  "wiz.s3.ft450d.body": "The FT-450D has no USB sound. With an SCU-17, choose \"USB Audio CODEC\" here. Note: the IC-7300 MK II has the same name, so pick the right device. Without an SCU-17, connect the headphone output or the DATA jack on the back to the line input of the computer.",
+  "error.ft450d_vfo_b": "Split is not possible: the FT-450D shows VFO-B. Press the A/B key on the radio so VFO-A is shown, then try again."
 }

@@ -24,6 +24,10 @@ impl RigError {
                 "message_too_long" => "message_too_long",
                 "empty text" => "empty_text",
                 "port" => "port_missing",
+                // Only the FT-450D driver uses these.
+                "ft450d_text_off" => "ft450d_text_off",
+                "ft450d_beacon_on" => "ft450d_beacon_on",
+                "ft450d_vfo_b" => "ft450d_vfo_b",
                 _ => "invalid_argument",
             },
             RigError::NotConnected => "not_connected",
