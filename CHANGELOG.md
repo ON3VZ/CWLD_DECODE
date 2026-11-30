@@ -1,3 +1,15 @@
+## 0.22.0 (Yaesu FT-450D, experimental)
+
+- New radio: **Yaesu FT-450D (experimental)**, in Settings, Radio and in the first-start wizard. The IC-7300 MK II, the QMX and the Log4OM and Swisslog links are not changed.
+- **Connecting.** The FT-450D has no USB. Use the CAT jack on the back with a plain USB serial cable (not null modem) or a Yaesu SCU-17. Choosing the FT-450D sets the baud rate to 4800, the factory value of the CATRATE menu. CWLD holds RTS high, as the radio expects with CAT RTS on ENABLE.
+- **What works:** frequency (live through Auto Information), mode, keyer speed, S-meter and the transmit state. Transmitting with the paddle is seen.
+- **Split:** receive on VFO-A, transmit on VFO-B. CWLD copies VFO-A with its mode to VFO-B, sets the transmit frequency and switches split on. Split switched on with the SPLIT key of the radio is seen too. Split is refused while VFO-B is on the display: press the A/B key on the radio first.
+- **Sending text from the keyboard is still off for the FT-450D.** The radio can only play its beacon memory and has no command to stop it from the computer. It will be switched on only after the stop has been proven on a real radio. Use the paddle. CWLD never changes menus of the FT-450D, never switches it off and refuses to send while the beacon interval (BCN TIM) is not OFF.
+- **Sound for the decoder:** the FT-450D has no USB sound. With an SCU-17 choose "USB Audio CODEC" (the IC-7300 MK II has the same name, pick the right one). Without it, connect the headphone output or the DATA jack to the line input of the computer.
+- Not tested on a real FT-450D yet. Not built yet for this radio: the radio settings that practice mode changes.
+- Build: the Tauri CLI is pinned to 2.12.6, because 2.13.0 broke the Windows installer step.
+- Tests: 28 new tests for the FT-450D driver. The 34 Icom tests and 24 QMX tests are unchanged.
+
 ## 0.21.1 (window size remembered, Swisslog keeps the callsign, meters on the radio stay, clear target station)
 
 Feedback from ON4BAM, who tested 0.21.0 with Swisslog.
