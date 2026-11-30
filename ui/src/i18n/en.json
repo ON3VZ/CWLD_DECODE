@@ -1112,5 +1112,6 @@
   "wiz.s2.ft450d.tx": "The FT-450D is experimental in CWLD. Receiving, frequency, mode and speed work. Sending text from the keyboard is still off, because text the FT-450D is already sending cannot be stopped from the computer yet. Use the paddle on the radio.",
   "wiz.s2.ft450d.notmoved": "If nothing changes after a few seconds, check the cable (a plain one, not null modem), the COM number, and that CATRATE on the radio matches the baud rate in CWLD.",
   "wiz.s3.ft450d.title": "FT-450D: sound to the computer",
-  "wiz.s3.ft450d.body": "The FT-450D has no USB sound. With an SCU-17, choose \"USB Audio CODEC\" here. Note: the IC-7300 MK II has the same name, so pick the right device. Without an SCU-17, connect the headphone output or the DATA jack on the back to the line input of the computer."
+  "wiz.s3.ft450d.body": "The FT-450D has no USB sound. With an SCU-17, choose \"USB Audio CODEC\" here. Note: the IC-7300 MK II has the same name, so pick the right device. Without an SCU-17, connect the headphone output or the DATA jack on the back to the line input of the computer.",
+  "error.ft450d_vfo_b": "Split is not possible: the FT-450D shows VFO-B. Press the A/B key on the radio so VFO-A is shown, then try again."
 }

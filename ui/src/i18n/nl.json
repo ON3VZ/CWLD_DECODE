@@ -1112,5 +1112,6 @@
   "wiz.s2.ft450d.tx": "De FT-450D is experimenteel in CWLD. Ontvangen, frequentie, modus en snelheid werken. Tekst zenden met het toetsenbord staat nog uit, omdat een tekst die de FT-450D al zendt nog niet vanaf de pc te stoppen is. Gebruik de paddle op de radio.",
   "wiz.s2.ft450d.notmoved": "Verandert er na enkele seconden niets, controleer dan de kabel (een gewone, geen null-modemkabel), het COM-nummer, en of CATRATE op de radio gelijk is aan de baudsnelheid in CWLD.",
   "wiz.s3.ft450d.title": "FT-450D: geluid naar de pc",
-  "wiz.s3.ft450d.body": "De FT-450D heeft geen USB-geluid. Met een SCU-17 kies je hier \"USB Audio CODEC\". Let op: de IC-7300 MK II heeft dezelfde naam, kies dus het juiste apparaat. Zonder SCU-17 verbind je de koptelefoonuitgang of de DATA-aansluiting achteraan met de lijningang van de pc."
+  "wiz.s3.ft450d.body": "De FT-450D heeft geen USB-geluid. Met een SCU-17 kies je hier \"USB Audio CODEC\". Let op: de IC-7300 MK II heeft dezelfde naam, kies dus het juiste apparaat. Zonder SCU-17 verbind je de koptelefoonuitgang of de DATA-aansluiting achteraan met de lijningang van de pc.",
+  "error.ft450d_vfo_b": "Split kan niet: op de FT-450D staat VFO-B op het scherm. Druk op de radio op de A/B-toets zodat VFO-A zichtbaar is en probeer opnieuw."
 }

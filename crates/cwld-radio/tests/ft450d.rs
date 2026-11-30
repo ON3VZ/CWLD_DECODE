@@ -288,3 +288,93 @@ fn beacon_texts_are_not_written_back_when_cwld_never_used_them() {
     drop(r);
     assert_eq!(h.take_written_text(), "");
 }
+
+// ---------- split ----------
+
+/// A rig that has read its status: VFO-A on the display, 7030 kHz, CW.
+fn on_vfo_a() -> (Ft450dRig<MockTransport>, MockHandle, ManualClock) {
+    let (mut r, h, c) = rig();
+    h.feed_text("ID0244;FA07030000;MD03;VS0;FT0;FB07030000;");
+    r.poll();
+    h.take_written_text();
+    (r, h, c)
+}
+
+#[test]
+fn split_state_is_read_every_poll() {
+    let (mut r, h, _c) = on_vfo_a();
+    r.poll();
+    assert!(h.take_written_text().contains("FT;FB;VS;"));
+}
+
+#[test]
+fn split_copies_vfo_a_sets_vfo_b_and_transmits_on_it() {
+    let (mut r, h, _c) = on_vfo_a();
+    r.execute(&RadioCommand::SetSplit(7_031_500)).unwrap();
+    assert_eq!(h.take_written_text(), "VV;FB07031500;FT1;");
+    let want = cwld_types::SplitState { on: true, tx_hz: Some(7_031_500) };
+    assert_eq!(r.status().split, want);
+    assert!(r.poll().contains(&RigEvent::Split(want)));
+    // The radio confirms: no second event.
+    h.feed_text("FT1;FB07031500;");
+    assert!(!r.poll().iter().any(|e| matches!(e, RigEvent::Split(_))));
+}
+
+#[test]
+fn split_off_transmits_on_the_displayed_vfo_again() {
+    let (mut r, h, _c) = on_vfo_a();
+    r.execute(&RadioCommand::SetSplit(7_031_500)).unwrap();
+    r.poll();
+    h.take_written_text();
+    r.execute(&RadioCommand::SplitOff).unwrap();
+    assert_eq!(h.take_written_text(), "FT0;");
+    assert_eq!(r.status().split, cwld_types::SplitState::default());
+    assert!(r.poll().contains(&RigEvent::Split(cwld_types::SplitState::default())));
+}
+
+#[test]
+fn split_set_on_the_radio_itself_is_seen() {
+    let (mut r, h, _c) = on_vfo_a();
+    h.feed_text("FB07032000;FT1;");
+    let want = cwld_types::SplitState { on: true, tx_hz: Some(7_032_000) };
+    assert!(r.poll().contains(&RigEvent::Split(want)));
+    // The operator turns VFO-B while in split.
+    h.feed_text("FB07033000;");
+    assert!(r.poll().contains(&RigEvent::Split(cwld_types::SplitState { on: true, tx_hz: Some(7_033_000) })));
+    h.feed_text("FT0;");
+    assert!(r.poll().contains(&RigEvent::Split(cwld_types::SplitState::default())));
+}
+
+#[test]
+fn split_is_refused_on_vfo_b_and_before_the_vfo_is_known() {
+    let (mut r, h, _c) = rig();
+    assert!(matches!(r.execute(&RadioCommand::SetSplit(7_031_500)), Err(RigError::NotConnected)));
+    h.feed_text("ID0244;VS1;");
+    r.poll();
+    h.take_written_text();
+    let err = r.execute(&RadioCommand::SetSplit(7_031_500));
+    assert_eq!(err.as_ref().unwrap_err().code(), "ft450d_vfo_b");
+    assert_eq!(h.take_written_text(), "", "nothing is copied the wrong way");
+    assert!(!r.status().split.on);
+}
+
+#[test]
+fn split_frequency_has_eight_digits_and_a_range() {
+    let (mut r, h, _c) = on_vfo_a();
+    r.execute(&RadioCommand::SetSplit(50_091_000)).unwrap();
+    assert_eq!(h.take_written_text(), "VV;FB50091000;FT1;");
+    assert_eq!(invalid(r.execute(&RadioCommand::SetSplit(144_300_000))), "frequency");
+}
+
+#[test]
+fn split_through_the_guard_is_allowed_outside_live_like_the_other_radios() {
+    // Split does not key the radio by itself. Its class is decided in cwld-types, not here.
+    let class = RadioCommand::SetSplit(7_031_500).class();
+    let (t, h) = MockTransport::new();
+    let mut g = GuardedRig::new(Ft450dRig::new(t, Box::new(ManualClock::default())), PolicyHandle::new(TxPolicy::default()));
+    h.feed_text("VS0;");
+    g.poll();
+    h.take_written_text();
+    let r = g.execute(&RadioCommand::SetSplit(7_031_500));
+    assert_eq!(r.is_ok(), class != cwld_types::CommandClass::Transmit, "{class:?} {r:?}");
+}

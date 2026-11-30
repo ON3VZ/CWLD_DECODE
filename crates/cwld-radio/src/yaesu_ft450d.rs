@@ -168,6 +168,10 @@ pub struct Ft450dRig<T: Transport> {
     km_dirty: bool,
     blocks: VecDeque<String>,
     playing: Playing,
+    /// `VS`: 0 VFO-A, 1 VFO-B on the display. `None`: not read yet.
+    vfo: Option<u8>,
+    /// Last `FB` value (VFO-B, the transmit side in split).
+    fb_hz: Option<u64>,
 }
 
 impl<T: Transport> Ft450dRig<T> {
@@ -198,6 +202,8 @@ impl<T: Transport> Ft450dRig<T> {
             km_dirty: false,
             blocks: VecDeque::new(),
             playing: Playing::Idle,
+            vfo: None,
+            fb_hz: None,
         }
     }
 
@@ -295,6 +301,30 @@ impl<T: Transport> Ft450dRig<T> {
             "FA" => {
                 if let Some(hz) = arg.get(..8).filter(|d| d.bytes().all(|b| b.is_ascii_digit())).and_then(|d| d.parse::<u64>().ok()) {
                     self.set_frequency(hz);
+                }
+            }
+            // `FB`: VFO-B, 8 digits. In split this is the transmit frequency.
+            "FB" => {
+                if let Some(hz) = arg.get(..8).filter(|d| d.bytes().all(|b| b.is_ascii_digit())).and_then(|d| d.parse::<u64>().ok()) {
+                    self.fb_hz = Some(hz);
+                    if self.status.split.on && self.status.split.tx_hz != Some(hz) {
+                        self.status.split.tx_hz = Some(hz);
+                        self.events.push(RigEvent::Split(self.status.split));
+                    }
+                }
+            }
+            // `FT0` transmit on the displayed VFO, `FT1` transmit on the other VFO (split). Also
+            // set with the SPLIT key on the radio.
+            "FT" => {
+                let on = arg == "1";
+                if on != self.status.split.on {
+                    self.status.split = cwld_types::SplitState { on, tx_hz: if on { self.fb_hz } else { None } };
+                    self.events.push(RigEvent::Split(self.status.split));
+                }
+            }
+            "VS" => {
+                if let Ok(v) = arg.parse::<u8>() {
+                    self.vfo = Some(v);
                 }
             }
             // `IF`: memory channel (3 digits), VFO-A frequency (8), clarifier (5), RX and TX
@@ -457,7 +487,7 @@ impl<T: Transport> Rig for Ft450dRig<T> {
 
     fn execute(&mut self, c: &RadioCommand) -> Result<(), RigError> {
         match c {
-            RadioCommand::ReadStatus => self.send("FA;MD0;TX;KS;SM0;"),
+            RadioCommand::ReadStatus => self.send("FA;MD0;TX;KS;SM0;FT;FB;VS;"),
             RadioCommand::SetFrequency(hz) => {
                 if !(FREQ_MIN_HZ..=FREQ_MAX_HZ).contains(hz) {
                     return Err(RigError::InvalidArgument("frequency".into()));
@@ -521,8 +551,33 @@ impl<T: Transport> Rig for Ft450dRig<T> {
             }
             // The FT-450D has no band scope.
             RadioCommand::SetScope(_) => Ok(()),
-            // Not built yet: split (FB and FT), and the settings practice mode changes.
-            RadioCommand::SetSplit(_) | RadioCommand::SplitOff => Err(RigError::InvalidArgument("not_supported".into())),
+            // Split: receive on VFO-A, transmit on VFO-B. `VV` copies VFO-A (with its mode) to
+            // VFO-B, `FB` sets the transmit frequency, `FT1` transmits on VFO-B. Only when VFO-A
+            // is on the display, otherwise `VV` would copy the wrong way.
+            RadioCommand::SetSplit(tx_hz) => {
+                if !(FREQ_MIN_HZ..=FREQ_MAX_HZ).contains(tx_hz) {
+                    return Err(RigError::InvalidArgument("frequency".into()));
+                }
+                match self.vfo {
+                    Some(0) => {}
+                    Some(_) => return Err(RigError::InvalidArgument("ft450d_vfo_b".into())),
+                    None => return Err(RigError::NotConnected),
+                }
+                self.send(&format!("VV;FB{tx_hz:08};FT1;"))?;
+                self.fb_hz = Some(*tx_hz);
+                self.status.split = cwld_types::SplitState { on: true, tx_hz: Some(*tx_hz) };
+                self.events.push(RigEvent::Split(self.status.split));
+                Ok(())
+            }
+            RadioCommand::SplitOff => {
+                self.send("FT0;")?;
+                if self.status.split.on {
+                    self.status.split = cwld_types::SplitState::default();
+                    self.events.push(RigEvent::Split(self.status.split));
+                }
+                Ok(())
+            }
+            // Not built yet: the settings practice mode changes.
             RadioCommand::SetAfLevel(_) | RadioCommand::SetBreakIn(_) | RadioCommand::SetSquelch(_) | RadioCommand::SetNotch(_) | RadioCommand::SetAutoNotch(_) | RadioCommand::CenterPbt => Err(RigError::InvalidArgument("not_supported".into())),
         }
     }
