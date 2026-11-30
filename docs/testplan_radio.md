@@ -667,3 +667,16 @@ Doe dit eerst in OEFENEN (er wordt niets uitgezonden), daarna eventueel in LIVE 
 7. Contestmodus: klik Contest. Verwacht: de badge staat boven de invoerlijn en volgt de roepletters in het vak Call.
 8. Meld: is de badge groot genoeg, storen de kleuren of het knipperen, en is 3 seconden een goede tijd?
 
+
+## A82. Snel antwoord en lange berichten (0.22.1, IC-7300 MK II)
+
+Veiligheid: laag vermogen of een dummyload voor de stappen waarin je zendt. Radio op CW met semi break-in, zoals je hem gewoon gebruikt.
+
+1. **Lange tekst in één stuk.** Klik **Live** en bevestig. Typ in het zendvak `CQ CQ CQ DE ON3VZ ON3VZ ON3VZ PSE K CQ CQ CQ DE ON3VZ ON3VZ K` (meer dan 30 tekens) en druk Enter. Kijk naar de TX-aanduiding op de radio en luister naar de meeluistertoon. Verwacht: de radio blijft de hele tijd op zenden, zonder kort terug op ontvangst te springen tussen de blokken. Noteer of je ergens een gat hoort, of een stuk tekst dat ontbreekt of dubbel komt.
+2. **Snelheid.** Herhaal stap 1 op 18, 25 en 32 WPM (PgUp en PgDn). Noteer bij welke snelheid er toch een gat of een fout komt.
+3. **Bijtypen.** Verstuur `DL1ABC DE ON3VZ` en typ meteen daarna `TNX FER CALL` en Enter, terwijl de eerste tekst nog loopt. Verwacht: de tweede tekst volgt zonder dat de radio tussendoor op ontvangst gaat.
+4. **Melding.** Verschijnt er een melding dat de radio een blok weigerde, of stopt het zenden midden in een tekst: noteer de snelheid en de tekst. CWLD valt dan voor de rest van de sessie terug op wachten tot de radio op ontvangst staat.
+5. **Snel antwoord (in een echt QSO).** Beantwoord een CQ met je roepletters via het toetsenbord. Verwacht: als het station meteen terugkomt, staat het begin van zijn antwoord volledig in het gesprek (bijvoorbeeld `ON3VZ DE ...`), ook de eerste letters.
+6. **Met de paddle.** Beantwoord een CQ met de paddle. Verwacht: wat je seint staat als "Jij (paddle)", het antwoord van het station staat aan zijn kant van het gesprek, ook de eerste tekens.
+7. **Esc.** Verstuur een lange tekst en druk Esc. Verwacht: het zenden stopt, en een station dat meteen daarna seint wordt vanaf het eerste teken gelezen.
+8. Lukt stap 5 of 6 niet: druk de volgende keer vóór je antwoordt op **OPNAME**, en stuur de opname met wat er volgens jou gezonden werd.
