@@ -566,7 +566,7 @@ export class MockApi implements Api {
   async connect(radio: RadioSettings): Promise<Snapshot> {
     if (radio.kind !== 'simulator' && !radio.port.trim()) fail('port_missing');
     this.settings.radio = structuredClone(radio);
-    this.radioName = radio.kind === 'icom' ? 'Icom IC-7300 MK II (demo)' : radio.kind === 'qmx' ? 'QRP Labs QMX (demo)' : 'Simulated radio';
+    this.radioName = radio.kind === 'icom' ? 'Icom IC-7300 MK II (demo)' : radio.kind === 'qmx' ? 'QRP Labs QMX (demo)' : radio.kind === 'ft450d' ? 'Yaesu FT-450D (demo)' : 'Simulated radio';
     this.status.connected = true;
     return this.getSnapshot();
   }

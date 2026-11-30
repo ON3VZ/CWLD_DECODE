@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickInput, pickPort, silentTest, splitCalls, stationProblems } from './wizard';
+import { baudForKindChange, DEFAULT_BAUD, FT450D_BAUD, pickInput, pickPort, silentTest, splitCalls, stationProblems } from './wizard';
 import type { InputDevice, PortInfo } from './types';
 
 const port = (name: string, description: string, hint: PortInfo['hint']): PortInfo => ({ name, description, vid: null, pid: null, hint });
@@ -44,4 +44,18 @@ describe('silentTest', () => {
     expect(r.seconds).toBeGreaterThan(5);
   });
   it('splits calls', () => expect(splitCalls('on3vz, on3kc,')).toEqual(['ON3VZ', 'ON3KC']));
+});
+
+describe('baudForKindChange', () => {
+  it('sets 4800 when the FT-450D is chosen and puts the default back when it is left', () => {
+    expect(baudForKindChange('icom', 'ft450d', 115200)).toBe(FT450D_BAUD);
+    expect(baudForKindChange('ft450d', 'icom', 4800)).toBe(DEFAULT_BAUD);
+    expect(baudForKindChange('ft450d', 'qmx', 9600)).toBe(DEFAULT_BAUD);
+  });
+  it('keeps a changed baud rate for the other radios, so the IC-7300 MK II is not touched', () => {
+    expect(baudForKindChange('icom', 'icom', 19200)).toBe(19200);
+    expect(baudForKindChange('simulator', 'icom', 19200)).toBe(19200);
+    expect(baudForKindChange('icom', 'qmx', 115200)).toBe(115200);
+    expect(baudForKindChange('ft450d', 'ft450d', 9600)).toBe(9600);
+  });
 });

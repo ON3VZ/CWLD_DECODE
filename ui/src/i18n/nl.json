@@ -1098,5 +1098,19 @@
   "help.open": "Helppagina openen",
   "help.open.help": "Opent de helppagina van de CWLD-website in je browser, in de taal van de app. Je hebt internet nodig.",
   "help.failed": "De helppagina kon niet geopend worden. Ga naar on3vz.github.io/CWLD_DECODE en kies Help.",
-  "help.privacy": "Alleen het adres van de pagina wordt in je browser geopend. CWLD stuurt niets over jou of je station."
+  "help.privacy": "Alleen het adres van de pagina wordt in je browser geopend. CWLD stuurt niets over jou of je station.",
+  "radio.kind.ft450d": "Yaesu FT-450D (experimenteel)",
+  "radio.ft450d.help": "De FT-450D heeft geen USB. Verbind de CAT-aansluiting achteraan met een gewone USB-serieel-kabel (geen null-modem) of met een Yaesu SCU-17. De baudsnelheid in CWLD moet gelijk zijn aan het menu CATRATE van de radio, standaard 4800. Zo kijk je dat na: houd F 1 seconde ingedrukt en draai aan DSP/SEL tot CATRATE. Laat CAT RTS op ENABLE en BCN TIM op OFF staan. Tekst zenden met het toetsenbord staat voor deze radio nog uit. De paddle werkt gewoon.",
+  "warning.ft450d_rejected": "De FT-450D begreep een commando niet.",
+  "warning.not_a_ft450d": "Dit lijkt geen FT-450D. Is de juiste poort gekozen?",
+  "warning.ft450d_beacon_on": "Op de FT-450D staat het menu BCN TIM niet op OFF, dan herhaalt de radio een bakentekst. Zet het op OFF: houd F 1 seconde ingedrukt, draai aan DSP/SEL tot BCN TIM, druk kort op DSP/SEL, draai naar OFF en druk opnieuw kort op DSP/SEL.",
+  "warning.ft450d_stop_after_block": "De wachtrij is gewist. Het blok dat de FT-450D al zendt, loopt nog tot het einde.",
+  "warning.ft450d_block_timeout": "De FT-450D meldde het einde van een blok niet. De wachtrij is gestopt.",
+  "error.ft450d_text_off": "Tekst zenden staat voor de FT-450D nog uit, tot de noodstop op een echte radio getest is. Gebruik de paddle op de radio.",
+  "error.ft450d_beacon_on": "Zenden geweigerd: zet op de FT-450D het menu BCN TIM op OFF.",
+  "wiz.s2.ft450d": "De FT-450D meldt elke wijziging zelf zodra CWLD verbindt (Auto Information). Daarvoor stel je niets in. Controleer wel dat CATRATE op de radio gelijk is aan de baudsnelheid in CWLD, standaard 4800: houd F 1 seconde ingedrukt en draai aan DSP/SEL tot CATRATE.",
+  "wiz.s2.ft450d.tx": "De FT-450D is experimenteel in CWLD. Ontvangen, frequentie, modus en snelheid werken. Tekst zenden met het toetsenbord staat nog uit, omdat een tekst die de FT-450D al zendt nog niet vanaf de pc te stoppen is. Gebruik de paddle op de radio.",
+  "wiz.s2.ft450d.notmoved": "Verandert er na enkele seconden niets, controleer dan de kabel (een gewone, geen null-modemkabel), het COM-nummer, en of CATRATE op de radio gelijk is aan de baudsnelheid in CWLD.",
+  "wiz.s3.ft450d.title": "FT-450D: geluid naar de pc",
+  "wiz.s3.ft450d.body": "De FT-450D heeft geen USB-geluid. Met een SCU-17 kies je hier \"USB Audio CODEC\". Let op: de IC-7300 MK II heeft dezelfde naam, kies dus het juiste apparaat. Zonder SCU-17 verbind je de koptelefoonuitgang of de DATA-aansluiting achteraan met de lijningang van de pc."
 }

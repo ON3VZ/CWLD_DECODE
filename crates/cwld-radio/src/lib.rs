@@ -17,6 +17,7 @@ pub mod ports;
 mod rig;
 mod sim;
 pub mod transport;
+pub mod yaesu_ft450d;
 
 pub use error::RigError;
 pub use clock::{Clock, ManualClock, SystemClock};
@@ -28,3 +29,4 @@ pub use ports::{list_ports, PortInfo};
 pub use rig::{AudioControls, PBT_CENTER, Capabilities, CwTextMode, Rig, RigInfo};
 pub use sim::SimRig;
 pub use transport::{MockHandle, MockTransport, SerialTransport, Transport};
+pub use yaesu_ft450d::Ft450dRig;

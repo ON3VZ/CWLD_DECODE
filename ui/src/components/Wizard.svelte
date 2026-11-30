@@ -2,11 +2,13 @@
   import { app } from '../lib/app.svelte';
   import { t } from '../lib/i18n.svelte';
   import type { RadioSettings, Settings } from '../lib/types';
-  import { STEPS, pickInput, pickPort, silentTest, splitCalls, stationProblems } from '../lib/wizard';
+  import { STEPS, baudForKindChange, pickInput, pickPort, silentTest, splitCalls, stationProblems } from '../lib/wizard';
 
   const base = $state.snapshot(app.settings) as Settings;
   let step = $state(0);
   let radio = $state<RadioSettings>(structuredClone(base.radio));
+  /** Radio kind before the last change, to set the right baud rate for the FT-450D. */
+  let prevKind = base.radio.kind;
   let input = $state(base.audio.input);
   let callsText = $state(base.station.calls.join(', '));
   let name = $state(base.station.name);
@@ -117,9 +119,10 @@
         <h3>{t('wiz.s1')}</h3>
         <p>{t('wiz.s1.intro')}</p>
         <label>{t('radio.kind')}
-          <select bind:value={radio.kind}>
+          <select bind:value={radio.kind} onchange={() => { radio.baud = baudForKindChange(prevKind, radio.kind, radio.baud); prevKind = radio.kind; }}>
             <option value="icom">{t('radio.kind.icom')}</option>
             <option value="qmx">{t('radio.kind.qmx')}</option>
+            <option value="ft450d">{t('radio.kind.ft450d')}</option>
             <option value="simulator">{t('radio.kind.simulator')}</option>
           </select>
         </label>
@@ -161,6 +164,17 @@
           <p>{t('wiz.s2.sim')}</p>
         {:else if kind === 'qmx'}
           <p>{t('wiz.s2.qmx')}</p>
+        {:else if kind === 'ft450d'}
+          <p>{t('wiz.s2.ft450d')}</p>
+          <p class="note warn">{t('wiz.s2.ft450d.tx')}</p>
+          <p>{t('wiz.s2.test')}</p>
+          <div class="freq mono"><span class="muted">{t('wiz.s2.freq')}</span> {khz} kHz</div>
+          {#if moved}
+            <p class="ok" role="status">✓ {t('wiz.s2.moved')}</p>
+          {:else}
+            <p class="muted">{t('wiz.s2.notmoved')}</p>
+            <small class="muted">{t('wiz.s2.ft450d.notmoved')}</small>
+          {/if}
         {:else}
           <p>{t('wiz.s2.intro')}</p>
           <p class="note">{t('wiz.s2.civ')}</p>
@@ -207,6 +221,9 @@
         </div>
         {#if kind === 'qmx'}
           <div class="note warn"><b>{t('wiz.s3.qmx.title')}</b><p>{t('wiz.s3.qmx.body')}</p></div>
+        {/if}
+        {#if kind === 'ft450d'}
+          <div class="note warn"><b>{t('wiz.s3.ft450d.title')}</b><p>{t('wiz.s3.ft450d.body')}</p></div>
         {/if}
       {:else}
         <h3>{t('wiz.s4')}</h3>

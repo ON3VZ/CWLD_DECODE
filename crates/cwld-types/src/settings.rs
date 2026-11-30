@@ -34,6 +34,8 @@ pub enum RadioKind {
     Simulator,
     Icom,
     Qmx,
+    /// Yaesu FT-450D over RS-232 (experimental). Stored as `"ft450d"`.
+    Ft450d,
 }
 
 /// How to reach the radio.
@@ -926,6 +928,21 @@ mod tests {
         assert!(!Station::is_valid_call("ON3VZ//P"));
         assert!(!Station::is_valid_call("HELLO"));
         assert!(!Station::is_valid_call("ON"));
+    }
+
+    #[test]
+    fn radio_kinds_load_as_before_and_the_ft450d_is_added() {
+        // Files written before the FT-450D existed load exactly as before.
+        for (text, kind) in [("icom", RadioKind::Icom), ("qmx", RadioKind::Qmx), ("simulator", RadioKind::Simulator)] {
+            let s: Settings = serde_json::from_str(&format!(r#"{{"radio":{{"kind":"{text}","port":"COM5","civ_address":182,"baud":115200}}}}"#)).unwrap();
+            assert_eq!(s.radio.kind, kind);
+            assert_eq!((s.radio.port.as_str(), s.radio.civ_address, s.radio.baud), ("COM5", 0xB6, 115_200));
+        }
+        let s: Settings = serde_json::from_str(r#"{"radio":{"kind":"ft450d","port":"COM7","baud":4800}}"#).unwrap();
+        assert_eq!((s.radio.kind, s.radio.baud), (RadioKind::Ft450d, 4800));
+        assert_eq!(serde_json::to_value(RadioKind::Ft450d).unwrap(), "ft450d");
+        // The default radio settings did not change.
+        assert_eq!(RadioSettings::default(), RadioSettings { kind: RadioKind::Simulator, port: String::new(), civ_address: 0xB6, baud: 115_200, pipeline: false, auto_connect: true });
     }
 
     #[test]

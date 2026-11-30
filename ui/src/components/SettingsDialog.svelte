@@ -4,6 +4,7 @@
   import { app, PRESETS, chooseLogger, loggerOf } from '../lib/app.svelte';
   import { t } from '../lib/i18n.svelte';
   import { DEFAULT_CLUSTER_NODES } from '../lib/cluster';
+  import { baudForKindChange } from '../lib/wizard';
   import type { ClusterSettings, Logger, Settings } from '../lib/types';
 
   const original = $state.snapshot(app.settings) as Settings;
@@ -13,6 +14,8 @@
   let problem = $state<string | null>(null);
   let addressText = $state(original.radio.civ_address.toString(16).toUpperCase().padStart(2, '0'));
   let showAdvanced = $state(false);
+  /** Radio kind before the last change, to set the right baud rate for the FT-450D. */
+  let prevKind = original.radio.kind;
   type Section = 'station' | 'radio' | 'audio' | 'decoder' | 'send' | 'view' | 'contest' | 'log' | 'cluster' | 'updates';
   let section = $state<Section>('station');
   const sections: Section[] = ['station', 'radio', 'audio', 'decoder', 'send', 'view', 'contest', 'log', 'cluster', 'updates'];
@@ -176,10 +179,11 @@
         {#if section === 'radio'}
           <h3>{t('radio.title')}</h3>
           <label>{t('radio.kind')}
-            <select bind:value={draft.radio.kind}>
+            <select bind:value={draft.radio.kind} onchange={() => { draft.radio.baud = baudForKindChange(prevKind, draft.radio.kind, draft.radio.baud); prevKind = draft.radio.kind; }}>
               <option value="simulator">{t('radio.kind.simulator')}</option>
               <option value="icom">{t('radio.kind.icom')}</option>
               <option value="qmx">{t('radio.kind.qmx')}</option>
+              <option value="ft450d">{t('radio.kind.ft450d')}</option>
             </select>
           </label>
 
@@ -206,6 +210,9 @@
           {/if}
           {#if draft.radio.kind === 'qmx'}
             <p class="muted note">{t('radio.qmx.help')}</p>
+          {/if}
+          {#if draft.radio.kind === 'ft450d'}
+            <p class="muted note">{t('radio.ft450d.help')}</p>
           {/if}
 
           {#if draft.radio.kind !== 'simulator'}
