@@ -5,14 +5,18 @@
 
 use crate::{AppCore, CoreError, CoreEvent};
 use cwld_radio::Rig;
-use cwld_audio::{list_inputs, Engine, EngineConfig, EngineEvent, InputDevice, ReplayResult, ReplayTone, Source, Tuning};
+use cwld_audio::{list_inputs, Engine, EngineConfig, EngineEvent, InputDevice, ReplayResult, ReplayTone, ResetMode, Source, Tuning};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// After the radio stops transmitting, decoded text may still arrive for this long (the
-/// decoder lags a little behind the audio).
+/// Safety net: a transmission of the app counts as over this long after its estimated end,
+/// also when the radio never reported transmit (no radio, or a radio that does not tell).
 pub const TX_TAIL: Duration = Duration::from_millis(2500);
+
+/// After the paddle, text decoded this long after the radio went back to receive is still the
+/// paddle. Short: the decoder is flushed at the switch, so later text is new audio.
+pub const PADDLE_TAIL: Duration = Duration::from_millis(300);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Default)]
 pub struct AudioStatus {
@@ -54,8 +58,15 @@ impl AudioState {
 
 #[derive(Default)]
 pub(crate) struct TxTrack {
-    /// Until this moment the radio is busy with text the app sent (estimated from the speed).
+    /// Until about this moment the radio keys text the app sent (estimated from the speed,
+    /// without margin).
     app_until: Option<Instant>,
+    /// Blocks of text still waiting in the radio driver (from `RigEvent::Queue`).
+    rig_queue: usize,
+    /// The radio reported transmit since the driver last sent or queued a block.
+    tx_since_block: bool,
+    /// The operator stopped our transmission (Esc): it is over once the radio is on receive.
+    app_stopped: bool,
     /// The app started a transmission that is not over yet. It ends when the estimate has run
     /// out and the radio is no longer transmitting.
     app_tx: bool,
@@ -311,25 +322,50 @@ impl AppCore {
             let mut t = self.tx_track.lock().unwrap();
             // Text queued behind text that is still being sent starts after it.
             let from = t.app_until.filter(|u| *u > now).map_or(now, |u| u.max(now));
-            let until = from + Duration::from_secs_f64(secs) + TX_TAIL;
+            let until = from + Duration::from_secs_f64(secs);
             t.app_until = Some(until);
+            t.tx_since_block = false;
             let starting = !t.app_tx;
             t.app_tx = true;
+            t.app_stopped = false;
             starting
         };
         if starting {
-            self.reset_decoder(true, Some(DecodeSource::Rx));
+            // The decoder of the other station is put aside, with what it learned, and comes
+            // back as soon as we are on receive again.
+            self.reset_decoder_with(true, Some(DecodeSource::Rx), ResetMode::Park);
         }
+    }
+
+    /// The operator stopped the transmission (Esc): nothing more of ours follows.
+    pub(crate) fn note_app_stop(&self) {
+        let mut t = self.tx_track.lock().unwrap();
+        if t.app_tx {
+            t.app_until = Some(Instant::now());
+            t.app_stopped = true;
+        }
+    }
+
+    /// The radio driver reports how many blocks of text still wait. A message cut into blocks
+    /// is one transmission, also when the radio is briefly on receive between two blocks.
+    pub(crate) fn note_rig_queue(&self, waiting: usize) {
+        let mut t = self.tx_track.lock().unwrap();
+        t.rig_queue = waiting;
+        t.tx_since_block = false;
     }
 
     /// Restarts the decoder. Text it produced before the restart goes to `route`.
     fn reset_decoder(&self, flush: bool, route: Option<DecodeSource>) {
+        self.reset_decoder_with(flush, route, ResetMode::Fresh);
+    }
+
+    fn reset_decoder_with(&self, flush: bool, route: Option<DecodeSource>, mode: ResetMode) {
         let st = self.audio.lock().unwrap();
         if let Some(e) = &st.engine {
             let mut t = self.tx_track.lock().unwrap();
             t.reset_route = route;
             t.resets_pending += 1;
-            e.reset(flush);
+            e.reset_with(flush, mode);
         }
     }
 
@@ -340,27 +376,36 @@ impl AppCore {
             let mut t = self.tx_track.lock().unwrap();
             if transmitting {
                 t.last_tx = Some(now);
+                t.tx_since_block = true;
             }
-            let app_time_left = t.app_until.is_some_and(|u| now < u);
             let mut action = None;
             if t.app_tx {
-                if !transmitting && !app_time_left {
-                    // Our own transmission is over: whatever the sidetone left is dropped.
+                // Over when the radio is back on receive, nothing waits in the driver, the radio
+                // was seen on transmit after the last block went out, and the text should be
+                // keyed by now (so a short drop to receive inside the message is not the end).
+                // The safety net covers a radio that never reports transmit.
+                let keyed = t.app_until.is_none_or(|u| now >= u);
+                let done = !transmitting && (t.app_stopped || (t.rig_queue == 0 && t.tx_since_block && keyed));
+                let given_up = !transmitting && t.app_until.is_none_or(|u| now >= u + TX_TAIL);
+                if done || given_up {
+                    // Our own transmission is over: the sidetone decoder and what it holds go,
+                    // the decoder of the other station listens again at once.
                     t.app_tx = false;
-                    action = Some((false, None));
+                    t.app_stopped = false;
+                    action = Some((false, None, ResetMode::Unpark));
                 }
             } else if transmitting && !t.was_tx {
                 // The operator keys the paddle: the other station's text comes out first.
-                action = Some((true, Some(DecodeSource::Rx)));
+                action = Some((true, Some(DecodeSource::Rx), ResetMode::Park));
             } else if !transmitting && t.was_tx {
                 // The paddle stops: its last characters come out as the paddle.
-                action = Some((true, if radio_text { None } else { Some(DecodeSource::Paddle) }));
+                action = Some((true, if radio_text { None } else { Some(DecodeSource::Paddle) }, ResetMode::Unpark));
             }
             t.was_tx = transmitting;
             action
         };
-        if let Some((flush, route)) = action {
-            self.reset_decoder(flush, route);
+        if let Some((flush, route, mode)) = action {
+            self.reset_decoder_with(flush, route, mode);
         }
     }
 
@@ -490,9 +535,8 @@ impl AppCore {
         if t.resets_pending > 0 {
             return t.reset_route;
         }
-        let tx_recent = t.last_tx.is_some_and(|l| now.duration_since(l) < TX_TAIL);
-        let app_busy = t.app_tx || t.app_until.is_some_and(|u| now < u);
-        if app_busy {
+        let tx_recent = t.last_tx.is_some_and(|l| now.duration_since(l) < PADDLE_TAIL);
+        if t.app_tx {
             // The radio is (or was just) sending what the app typed.
             return None;
         }
@@ -703,6 +747,104 @@ mod tests {
         // The K that the decoder still held came out as the other station, not dropped.
         assert_eq!(decoded(&all, DecodeSource::Rx), g.truth);
         assert_eq!(c.tx_track.lock().unwrap().resets_pending, 0);
+    }
+
+    /// The other station calls, we answer (`ours` keyed while the radio transmits), and the
+    /// other station comes back quickly. Returns everything the core reported and the truths.
+    fn quick_answer(app_sends: bool) -> (Vec<CoreEvent>, String, String) {
+        let c = core();
+        c.connect(&cwld_types::RadioSettings::default()).unwrap();
+        c.set_policy(TxPolicy::Live, true).unwrap();
+        let rate = 8000;
+        let call = generate(&CwSpec { text: "CQ DE DL1ABC K".into(), wpm: 24.0, snr_db: Some(12.0), lead_s: 1.0, trail_s: 0.3, ..Default::default() });
+        // Our sidetone: louder, and the radio stays on transmit for its break-in delay after it.
+        let ours = generate(&CwSpec { text: "DL1ABC DE ON3VZ K".into(), wpm: 24.0, snr_db: Some(30.0), lead_s: 0.05, trail_s: 0.35, ..Default::default() });
+        // The answer comes 0.15 s after the radio is back on receive.
+        let answer = generate(&CwSpec { text: "ON3VZ DE DL1ABC 5NN TU".into(), wpm: 24.0, snr_db: Some(12.0), lead_s: 0.15, trail_s: 3.0, ..Default::default() });
+        let tx_from = call.samples.len() as f64 / rate as f64;
+        let tx_to = tx_from + ours.samples.len() as f64 / rate as f64;
+        let mut data = call.samples.clone();
+        data.extend_from_slice(&ours.samples);
+        data.extend_from_slice(&answer.samples);
+        c.start_audio_source(Source::Samples { rate, data, realtime: true }).unwrap();
+        let started = Instant::now();
+        let (mut keyed, mut released) = (false, false);
+        let mut all = Vec::new();
+        for _ in 0..2000 {
+            std::thread::sleep(Duration::from_millis(20));
+            let t = started.elapsed().as_secs_f64();
+            if !keyed && t >= tx_from {
+                if app_sends {
+                    c.note_app_transmission(&ours.truth, 24);
+                }
+                c.rig.lock().unwrap().execute(&cwld_types::RadioCommand::SetPtt(true)).unwrap();
+                keyed = true;
+            }
+            if keyed && !released && t >= tx_to {
+                c.rig.lock().unwrap().execute(&cwld_types::RadioCommand::SetPtt(false)).unwrap();
+                released = true;
+            }
+            let ev = c.audio_tick();
+            let stopped = ev.iter().any(|e| matches!(e, CoreEvent::Audio { status } if !status.running));
+            all.extend(ev);
+            if stopped {
+                break;
+            }
+        }
+        assert!(released);
+        (all, format!("{} {}", call.truth, answer.truth), ours.truth)
+    }
+
+    fn squeeze(s: &str) -> String {
+        s.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn a_quick_answer_after_our_typed_text_is_read_from_its_first_character() {
+        let (ev, rx, _ours) = quick_answer(true);
+        assert_eq!(squeeze(&decoded(&ev, DecodeSource::Rx)), squeeze(&rx));
+        assert_eq!(decoded(&ev, DecodeSource::Paddle), "");
+    }
+
+    #[test]
+    fn a_quick_answer_after_the_paddle_is_the_other_station() {
+        let (ev, rx, ours) = quick_answer(false);
+        assert_eq!(squeeze(&decoded(&ev, DecodeSource::Rx)), squeeze(&rx));
+        assert_eq!(squeeze(&decoded(&ev, DecodeSource::Paddle)), squeeze(&ours));
+    }
+
+    #[test]
+    fn a_short_receive_gap_inside_a_long_message_is_not_its_end() {
+        let c = core();
+        let t0 = Instant::now();
+        c.note_app_transmission("CQ CQ CQ DE ON3VZ ON3VZ ON3VZ PSE K CQ CQ CQ DE ON3VZ ON3VZ ON3VZ PSE K", 24);
+        c.note_rig_queue(1);
+        c.track_transmit(true, false, t0 + Duration::from_millis(200));
+        // Between two blocks the radio is briefly on receive: still our transmission.
+        c.track_transmit(false, false, t0 + Duration::from_secs(5));
+        assert!(c.tx_track.lock().unwrap().app_tx);
+        // The last block went out, the radio did not key it yet.
+        c.note_rig_queue(0);
+        c.track_transmit(false, false, t0 + Duration::from_millis(5200));
+        assert!(c.tx_track.lock().unwrap().app_tx);
+        c.track_transmit(true, false, t0 + Duration::from_millis(5300));
+        // Keyed to the end and back on receive: over at once, not seconds later.
+        let end = c.tx_track.lock().unwrap().app_until.unwrap();
+        c.track_transmit(false, false, end + Duration::from_millis(50));
+        assert!(!c.tx_track.lock().unwrap().app_tx);
+        assert_eq!(c.route_decode(end + Duration::from_millis(100), false), Some(DecodeSource::Rx));
+    }
+
+    #[test]
+    fn esc_ends_our_transmission_as_soon_as_the_radio_is_on_receive() {
+        let c = core();
+        let t0 = Instant::now();
+        c.note_app_transmission("CQ CQ CQ DE ON3VZ ON3VZ ON3VZ PSE K", 24);
+        c.track_transmit(true, false, t0 + Duration::from_millis(100));
+        c.note_rig_queue(0);
+        c.note_app_stop();
+        c.track_transmit(false, false, Instant::now() + Duration::from_millis(50));
+        assert!(!c.tx_track.lock().unwrap().app_tx);
     }
 
     #[test]

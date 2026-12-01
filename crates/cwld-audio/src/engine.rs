@@ -117,6 +117,20 @@ pub enum EngineEvent {
     Stopped { reason: Option<String> },
 }
 
+/// What a reset does with the decoder (see `Engine::reset_with`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResetMode {
+    /// A new decoder, as when nothing was heard yet.
+    Fresh,
+    /// Our own transmission starts: the decoder that followed the other station is put aside
+    /// (with what it learned: pitch, speed, noise level, whether keyed CW is present) and a new
+    /// one listens to the sidetone.
+    Park,
+    /// Our own transmission is over: the sidetone decoder goes, the decoder put aside listens
+    /// again, so the start of the answer is not lost while a new decoder finds its feet.
+    Unpark,
+}
+
 enum Command {
     Retune(f64),
     Squelch(f32),
@@ -124,7 +138,7 @@ enum Command {
     Afc(bool),
     Fading(bool),
     GoStrongest,
-    Reset { flush: bool },
+    Reset { flush: bool, mode: ResetMode },
     StartRecording(PathBuf),
     StopRecording,
     AddWords(Vec<String>),
@@ -219,7 +233,12 @@ impl Engine {
     /// Starts the decoder afresh, at the same pitch and settings. With `flush` the text it still
     /// holds comes out first. A `ResetDone` event follows either way.
     pub fn reset(&self, flush: bool) {
-        let _ = self.cmd.send(Command::Reset { flush });
+        self.reset_with(flush, ResetMode::Fresh);
+    }
+
+    /// As `reset`, but around our own transmission: see `ResetMode`.
+    pub fn reset_with(&self, flush: bool, mode: ResetMode) {
+        let _ = self.cmd.send(Command::Reset { flush, mode });
     }
 
     pub fn start_recording(&self, path: PathBuf) {
@@ -334,6 +353,8 @@ struct Worker {
     rate: u32,
     resampler: Resampler,
     pipe: Pipeline,
+    /// The decoder of the other station, put aside while we transmit (see `ResetMode`).
+    parked: Option<Pipeline>,
     /// The pipeline settings, to start it afresh after a reset.
     pcfg: PipelineConfig,
     words: Vec<String>,
@@ -476,6 +497,23 @@ impl Worker {
         }
     }
 
+    /// A new decoder at the current pitch, with the known words and hints.
+    fn new_pipe(&self) -> Pipeline {
+        let mut cfg = self.pcfg.clone();
+        cfg.tone_hz = self.pipe.tone_hz();
+        let mut p = Pipeline::new(cfg);
+        let refs: Vec<&str> = self.words.iter().map(|s| s.as_str()).collect();
+        p.add_words(&refs);
+        let refs: Vec<&str> = self.hints.iter().map(|s| s.as_str()).collect();
+        p.set_hints(&refs);
+        p
+    }
+
+    /// The active decoder and the one put aside: settings go to both.
+    fn pipes(&mut self) -> impl Iterator<Item = &mut Pipeline> {
+        std::iter::once(&mut self.pipe).chain(self.parked.as_mut())
+    }
+
     fn apply_tuning(&mut self, t: &Tuning) {
         self.gain = 10f32.powf(t.gain_db.clamp(-20.0, 20.0) / 20.0);
         self.pcfg.bandwidth_factor = if t.wide { 2.4 } else { 1.2 };
@@ -484,35 +522,47 @@ impl Worker {
         self.pcfg.decoder.wpm_min = t.wpm_min as f64;
         self.pcfg.decoder.wpm_max = t.wpm_max as f64;
         self.pcfg.decoder.fixed_wpm = t.fixed_wpm.map(|w| w as f64);
-        self.pipe.set_wide(t.wide);
-        self.pipe.set_steep(steep_order(t));
-        self.pipe.set_join_spelled(t.join);
-        self.pipe.set_speed_range(t.wpm_min as f64, t.wpm_max as f64, t.fixed_wpm.map(|w| w as f64));
+        for p in self.pipes() {
+            p.set_wide(t.wide);
+            p.set_steep(steep_order(t));
+            p.set_join_spelled(t.join);
+            p.set_speed_range(t.wpm_min as f64, t.wpm_max as f64, t.fixed_wpm.map(|w| w as f64));
+        }
     }
 
     fn command(&mut self, c: Command) -> bool {
         match c {
             Command::Retune(hz) => {
                 let hz = hz.clamp(150.0, 2500.0);
-                self.pipe.retune(hz);
+                for p in self.pipes() {
+                    p.retune(hz);
+                }
                 self.reported_tone = hz;
                 self.send(EngineEvent::Tone { hz });
             }
             Command::Squelch(v) => {
                 self.pcfg.min_separation = v;
-                self.pipe.set_min_separation(v);
+                for p in self.pipes() {
+                    p.set_min_separation(v);
+                }
             }
             Command::AutoTone(on) => {
                 self.pcfg.auto_tone = on;
-                self.pipe.set_auto_tone(on);
+                for p in self.pipes() {
+                    p.set_auto_tone(on);
+                }
             }
             Command::Fading(on) => {
                 self.pcfg.fading = on;
-                self.pipe.set_fading(on);
+                for p in self.pipes() {
+                    p.set_fading(on);
+                }
             }
             Command::Afc(on) => {
                 self.pcfg.afc = on;
-                self.pipe.set_afc(on);
+                for p in self.pipes() {
+                    p.set_afc(on);
+                }
             }
             Command::GoStrongest => {
                 if let Some(hz) = self.pipe.go_strongest() {
@@ -520,18 +570,28 @@ impl Worker {
                     self.send(EngineEvent::Tone { hz });
                 }
             }
-            Command::Reset { flush } => {
+            Command::Reset { flush, mode } => {
                 if flush {
                     self.pipe.flush();
                     self.poll_decoder();
                 }
-                let mut cfg = self.pcfg.clone();
-                cfg.tone_hz = self.pipe.tone_hz();
-                self.pipe = Pipeline::new(cfg);
-                let refs: Vec<&str> = self.words.iter().map(|s| s.as_str()).collect();
-                self.pipe.add_words(&refs);
-                let refs: Vec<&str> = self.hints.iter().map(|s| s.as_str()).collect();
-                self.pipe.set_hints(&refs);
+                let fresh = self.new_pipe();
+                match mode {
+                    ResetMode::Fresh => {
+                        self.parked = None;
+                        self.pipe = fresh;
+                    }
+                    ResetMode::Park => {
+                        if self.parked.is_none() {
+                            self.parked = Some(std::mem::replace(&mut self.pipe, fresh));
+                        } else {
+                            // Already parked (a new transmission right after the last one):
+                            // the decoder put aside is still the one of the other station.
+                            self.pipe = fresh;
+                        }
+                    }
+                    ResetMode::Unpark => self.pipe = self.parked.take().unwrap_or(fresh),
+                }
                 self.last_tentative.clear();
                 self.send(EngineEvent::Decode { text: String::new(), conf: Vec::new(), tentative: Vec::new(), wpm: 0.0 });
                 self.send(EngineEvent::ResetDone);
@@ -549,11 +609,17 @@ impl Worker {
             Command::StopRecording => self.stop_recording(),
             Command::AddWords(w) => {
                 let refs: Vec<&str> = w.iter().map(|s| s.as_str()).collect();
+                if let Some(p) = self.parked.as_mut() {
+                    p.add_words(&refs);
+                }
                 self.pipe.add_words(&refs);
                 self.words.extend(w);
             }
             Command::Hints(h) => {
                 let refs: Vec<&str> = h.iter().map(|s| s.as_str()).collect();
+                if let Some(p) = self.parked.as_mut() {
+                    p.set_hints(&refs);
+                }
                 self.pipe.set_hints(&refs);
                 self.hints = h;
             }
@@ -561,7 +627,9 @@ impl Worker {
             Command::Volume(_) => {}
             Command::Keying(on) => {
                 self.pcfg.keying = on;
-                self.pipe.set_keying(on);
+                for p in self.pipes() {
+                    p.set_keying(on);
+                }
             }
             Command::Rewind(reply) => {
                 let mut config = self.pcfg.clone();
@@ -612,6 +680,7 @@ fn run(source: Source, cfg: EngineConfig, cmds: Receiver<Command>, ev: Sender<En
         rate,
         resampler: Resampler::new(rate, DECODE_RATE),
         pipe,
+        parked: None,
         pcfg,
         words: cfg.words.clone(),
         hints: Vec::new(),

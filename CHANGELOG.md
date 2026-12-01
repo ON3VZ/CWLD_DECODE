@@ -1,3 +1,13 @@
+## 0.22.1 (the start of a quick answer is no longer lost, long messages without a receive gap)
+
+- **A quick answer is read from its first character.** After your own text CWLD stayed deaf for 2.5 seconds after the estimated end and then started a new decoder from zero. A station that answered at once lost its first characters, often the callsign it was answering. Now our transmission ends as soon as the radio reports receive, and the decoder that followed the other station before you transmitted listens again right away, with the pitch, speed and noise level it had learned. The sidetone is decoded by a separate decoder that is thrown away afterwards.
+- The same for the paddle: text heard right after the paddle is the other station again within 0.3 seconds, not after 2.5 seconds.
+- **Long messages stay on the air in one piece (IC-7300 MK II).** The radio takes at most 30 characters per command, so CWLD sends a long message in blocks. Until now the next block only went out after the radio had reported receive, so with semi break-in the radio briefly went to receive between blocks. Now the next block goes out at the estimated end of the previous one, while the radio is still on transmit (break-in delay). Text you type while the last block is being sent follows the same way. If the radio refuses a block while it is on transmit, CWLD goes back to waiting for receive between blocks for the rest of the session.
+- A short receive moment between two blocks no longer counts as the end of our transmission, so the sidetone of the next block never shows up as the other station.
+- Esc: the decoder listens to the other station again as soon as the radio is on receive.
+- Not tested on a real radio yet. The setting "Send the next block early" is unchanged and still off by default.
+- Tests: 3 new Icom tests (37 in total, the 34 existing ones unchanged), 4 new core tests, among them a quick answer after typed text and after the paddle. The test with typed text reproduces the old fault ("UZ" in place of "ON3VZ") and passes now.
+
 ## 0.22.0 (Yaesu FT-450D, experimental)
 
 - New radio: **Yaesu FT-450D (experimental)**, in Settings, Radio and in the first-start wizard. The IC-7300 MK II, the QMX and the Log4OM and Swisslog links are not changed.

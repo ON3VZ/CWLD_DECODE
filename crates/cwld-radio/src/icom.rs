@@ -14,6 +14,12 @@ use std::collections::VecDeque;
 pub const CHUNK: usize = 30;
 /// Extra time added to the estimated sending time of a block, in ms.
 const MARGIN_MS: u64 = 200;
+/// The next block of the same message goes out when the previous one should be finished,
+/// without waiting for the radio to report receive. With semi break-in the radio stays on
+/// transmit for its break-in delay after the last element, so the next block keeps it there
+/// and the message has no receive gap. Only within this time after the estimated end: a radio
+/// that still transmits much later is keyed by the paddle, and then we wait as before.
+const CHAIN_WINDOW_MS: u64 = 600;
 /// The radio must start transmitting within this time after a block was sent.
 const TX_START_DEADLINE_MS: u64 = 2_000;
 /// No frame from the radio for this long counts as "not connected".
@@ -40,6 +46,11 @@ pub struct IcomRig<T: Transport> {
     parser: civ::Parser,
     radio: u8,
     pipeline: bool,
+    /// Send the next block at the estimated end of the previous one (see `CHAIN_WINDOW_MS`).
+    /// Switched off for the session when the radio refuses such a block.
+    chain: bool,
+    /// The last block went out while the radio still reported transmit.
+    chained_send: bool,
     status: RadioStatus,
     events: Vec<RigEvent>,
     queue: VecDeque<String>,
@@ -74,6 +85,8 @@ impl<T: Transport> IcomRig<T> {
             parser: civ::Parser::default(),
             radio: radio_address,
             pipeline,
+            chain: true,
+            chained_send: false,
             status: RadioStatus {
                 connected: false,
                 frequency_hz: 0,
@@ -142,13 +155,17 @@ impl<T: Transport> IcomRig<T> {
         let Some(next) = self.queue.front() else { return Ok(()) };
         let now = self.clock.now_ms();
         let near_end = self.pipeline && now + 7 * self.unit_ms() >= self.busy_until;
-        let busy = self.status.transmitting || now < self.busy_until;
+        // The previous block of this message should be finished just now: send the next one
+        // while the radio is still on transmit (break-in delay), not after it went to receive.
+        let chained = self.chain && self.last_block.is_some() && now >= self.busy_until && now < self.busy_until + CHAIN_WINDOW_MS;
+        let busy = (self.status.transmitting && !chained) || now < self.busy_until;
         if busy && !near_end {
             return Ok(());
         }
         let block = next.clone();
         let mut body = vec![cmd::SEND_CW];
         body.extend_from_slice(block.as_bytes());
+        self.chained_send = self.status.transmitting;
         self.send(&body)?;
         self.queue.pop_front();
         self.acks.push_back(Ack::Block);
@@ -334,6 +351,11 @@ impl<T: Transport> IcomRig<T> {
             self.queue.push_front(b);
         }
         self.busy_until = 0;
+        if self.chained_send && self.chain {
+            // The radio does not take a block while it is still on transmit: from now on wait
+            // for receive between blocks, as before.
+            self.chain = false;
+        }
         if self.pipeline {
             self.pipeline = false;
             self.events.push(RigEvent::Warning("civ_pipeline_off".into()));
@@ -538,6 +560,8 @@ impl<T: Transport> Rig for IcomRig<T> {
         if self.status.transmitting {
             let _ = self.send(&cmd::SWR_METER);
         }
+        // The next block of a message goes out within 100 ms of its time, not up to 500 ms late.
+        let _ = self.pump();
         self.take_events()
     }
 

@@ -453,6 +453,7 @@ impl AppCore {
     /// Emergency stop. Always allowed.
     pub fn stop_tx(&self) -> Result<(), CoreError> {
         self.rig.lock().unwrap().execute(&RadioCommand::StopCw)?;
+        self.note_app_stop();
         Ok(())
     }
 
@@ -597,6 +598,9 @@ impl AppCore {
             let swr = if let RigEvent::Swr(v) = &event { Some(*v) } else { None };
             if let RigEvent::Connected(up) = &event {
                 self.link.lock().unwrap().lost = !*up;
+            }
+            if let RigEvent::Queue(waiting) = &event {
+                self.note_rig_queue(waiting.len());
             }
             out.push(CoreEvent::Rig { event });
             if let Some(v) = swr {
